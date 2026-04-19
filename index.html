@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aventura de Español - ¡Con Voz!</title>
+    <style>
+        :root {
+            --bg: #eef2f3;
+            --primary: #4cc9f0;
+            --secondary: #4361ee;
+            --accent: #f72585;
+            --success: #4caf50;
+            --white: #ffffff;
+            --text: #2b2d42;
+        }
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* --- Header --- */
+        .top-bar {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: var(--white);
+            border-bottom-left-radius: 20px;
+            border-bottom-right-radius: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+
+        .score { font-size: 1.5rem; font-weight: bold; color: var(--accent); }
+
+        /* --- Screens --- */
+        .screen { display: none; width: 90%; max-width: 700px; text-align: center; padding: 20px; }
+        .active { display: block; animation: slideIn 0.4s ease-out; }
+
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- Buttons --- */
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 15px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #3da5c4;
+            margin: 10px;
+            transition: all 0.2s;
+        }
+
+        .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #3da5c4; }
+
+        .btn-menu { background: var(--secondary); box-shadow: 0 5px 0 #3651c9; width: 250px; }
+        
+        .speaker-btn {
+            background: #ff9f43;
+            box-shadow: 0 5px 0 #e67e22;
+            font-size: 1.5rem;
+            padding: 10px 20px;
+        }
+
+        /* --- Game Areas --- */
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            margin-top: 20px;
+        }
+
+        .target-phrase { font-size: 2rem; color: var(--secondary); margin: 20px 0; font-weight: bold; }
+
+        .word-pool, .drop-zone {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            min-height: 60px;
+            padding: 15px;
+            border: 3px dashed #ddd;
+            border-radius: 15px;
+            margin: 15px 0;
+        }
+
+        .drop-zone { border-color: var(--primary); background: #f0faff; }
+
+        .word-item {
+            background: #eee;
+            padding: 10px 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            border: 2px solid #ccc;
+        }
+
+        /* --- Feedback Overlay --- */
+        #overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.98);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .correction {
+            font-size: 1.5rem;
+            color: var(--success);
+            padding: 20px;
+            background: #f1f8e9;
+            border-radius: 15px;
+            margin: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-bar">
+    <button class="btn" style="padding: 10px; font-size: 0.9rem;" onclick="irAlMenu()">🏠 Menú</button>
+    <div class="score">Puntos: <span id="stars">0</span></div>
+</div>
+
+<div id="screen-menu" class="screen active">
+    <h1 style="color: var(--secondary);">¡Hola! ¿Qué quieres aprender?</h1>
+    <div id="category-container" style="display: flex; flex-wrap: wrap; justify-content: center;"></div>
+</div>
+
+<div id="screen-game" class="screen">
+    <div class="card">
+        <h3 id="instruction" style="color: #666;"></h3>
+        <button class="btn speaker-btn" onclick="reproducirFrase()">🔊 Escuchar</button>
+        <div id="prompt" class="target-phrase"></div>
+
+        <div id="game-order" style="display:none;">
+            <div class="drop-zone" id="drop-zone"></div>
+            <div class="word-pool" id="word-pool"></div>
+            <button class="btn" onclick="verificarOrden()">¡Listo!</button>
+        </div>
+
+        <div id="game-options" style="display:none; display: flex; flex-direction: column;"></div>
+    </div>
+</div>
+
+<div id="overlay">
+    <div style="font-size: 5rem;" id="feedback-icon"></div>
+    <h2 id="feedback-text"></h2>
+    <div class="correction" id="correction-text"></div>
+    <button class="btn btn-menu" id="next-btn">Siguiente</button>
+</div>
+
+<script>
+    // BASE DE DATOS COMPLETA (500 FRASES)
+    const data = [
+        // 1. Saludos y Cortesía
+        { cat: "Saludos", es: "¡Hola! Buenos días.", ro: "Bună! Bună dimineața." },
+        { cat: "Saludos", es: "¡Hola! Buenas tardes.", ro: "Bună! Bună ziua (după-amiază)." },
+        { cat: "Saludos", es: "¿Cómo estás?", ro: "Ce mai faci?" },
+        { cat: "Saludos", es: "Estoy bien, gracias.", ro: "Sunt bine, mulțumesc." },
+        { cat: "Saludos", es: "¿Cómo te llamas?", ro: "Cum te cheamă?" },
+        { cat: "Saludos", es: "Me llamo...", ro: "Mă cheamă..." },
+        { cat: "Saludos", es: "Mucho gusto.", ro: "Îmi pare bine de cunoștință." },
+        { cat: "Saludos", es: "Por favor.", ro: "Te rog / Vă rog." },
+        { cat: "Saludos", es: "Muchas gracias.", ro: "Mulțumesc mult." },
+        { cat: "Saludos", es: "De nada.", ro: "Cu plăcere." },
+        { cat: "Saludos", es: "Perdón / Disculpa.", ro: "Pardon / Scuză-mă." },
+        { cat: "Saludos", es: "Lo siento mucho.", ro: "Îmi pare foarte rău." },
+        { cat: "Saludos", es: "¡Adiós!", ro: "La revedere!" },
+        { cat: "Saludos", es: "Hasta luego.", ro: "Pe mai târziu." },
+        { cat: "Saludos", es: "Hasta mañana.", ro: "Pe mâine." },
+        { cat: "Saludos", es: "¡Qué tengas un buen día!", ro: "Să ai o zi bună!" },
+        { cat: "Saludos", es: "Igualmente.", ro: "La fel." },
+        { cat: "Saludos", es: "¿Puedo pasar?", ro: "Pot să intru?" },
+        { cat: "Saludos", es: "Pasa, pasa.", ro: "Intră, intră." },
+        { cat: "Saludos", es: "Bienvenido.", ro: "Bine ai venit." },
+
+        // 2. Colegio
+        { cat: "Colegio", es: "¿Me prestas un lápiz?", ro: "Îmi împrumuți un creion?" },
+        { cat: "Colegio", es: "No tengo goma de borrar.", ro: "Nu am gumă de șters." },
+        { cat: "Colegio", es: "¿Dónde está mi mochila?", ro: "Unde este rucsacul meu?" },
+        { cat: "Colegio", es: "Necesito un sacapuntas.", ro: "Am nevoie de o ascuțitoare." },
+        { cat: "Colegio", es: "He perdido mi estuche.", ro: "Mi-am pierdut penarul." },
+        { cat: "Colegio", es: "¿Puedo usar tus colores?", ro: "Pot să folosesc culorile tale?" },
+        { cat: "Colegio", es: "Mi cuaderno es azul.", ro: "Caietul meu este albastru." },
+        { cat: "Colegio", es: "Abre el libro por la página diez.", ro: "Deschide cartea la pagina zece." },
+        { cat: "Colegio", es: "Cierra la puerta, por favor.", ro: "Închide ușa, te rog." },
+        { cat: "Colegio", es: "¿Tengo que escribir esto?", ro: "Trebuie să scriu asta?" },
+        { cat: "Colegio", es: "¿Puedo ir al baño?", ro: "Pot să merg la baie?" },
+        { cat: "Colegio", es: "¿Puedo beber agua?", ro: "Pot să beau apă?" },
+        { cat: "Colegio", es: "No entiendo la tarea.", ro: "Nu înțeleg tema." },
+        { cat: "Colegio", es: "¿Puedes repetir, por favor?", ro: "Poți să repetați, vă rog?" },
+        { cat: "Colegio", es: "¿Cómo se dice esto en español?", ro: "Cum se spune asta în spaniolă?" },
+        { cat: "Colegio", es: "¿Cómo se escribe tu nombre?", ro: "Cum se scrie numele tău?" },
+        { cat: "Colegio", es: "He terminado el ejercicio.", ro: "Am terminat exercițiul." },
+        { cat: "Colegio", es: "¿Me ayudas, por favor?", ro: "Mă ajuți, te rog?" },
+        { cat: "Colegio", es: "¡Es mi turno!", ro: "E rândul meu!" },
+        { cat: "Colegio", es: "Me toca a mí.", ro: "Îmi vine rândul mie." },
+        { cat: "Colegio", es: "¿Qué página es?", ro: "Ce pagină este?" },
+        { cat: "Colegio", es: "No tengo los deberes.", ro: "Nu am temele." },
+        { cat: "Colegio", es: "Me he olvidado el libro en casa.", ro: "Mi-am uitat cartea acasă." },
+        { cat: "Colegio", es: "¿Puedo sentarme aquí?", ro: "Pot să mă așez aici?" },
+        { cat: "Colegio", es: "Silencio, por favor.", ro: "Liniște, vă rog." },
+        { cat: "Colegio", es: "Escucha con atención.", ro: "Ascultă cu atenție." },
+        { cat: "Colegio", es: "Mira la pizarra.", ro: "Uită-te la tablă." },
+        { cat: "Colegio", es: "Guarda tus cosas.", ro: "Strânge-ți lucrurile." },
+        { cat: "Colegio", es: "Saca el cuaderno de matemáticas.", ro: "Scoate caietul de matematică." },
+        { cat: "Colegio", es: "Vamos a la biblioteca.", ro: "Mergem la bibliotecă." },
+
+        // 3. Compañeros y Juegos
+        { cat: "Juegos", es: "¿Quieres jugar conmigo?", ro: "Vrei să te joci cu mine?" },
+        { cat: "Juegos", es: "¡Vamos al patio!", ro: "Haide la curte!" },
+        { cat: "Juegos", es: "¿A qué jugamos?", ro: "Ce ne jucăm?" },
+        { cat: "Juegos", es: "Jugamos al escondite.", ro: "Ne jucăm de-a v-ați ascunselea." },
+        { cat: "Juegos", es: "¿Tienes un balón?", ro: "Ai o minge?" },
+        { cat: "Juegos", es: "¡Pásame la pelota!", ro: "Pasă-mi mingea!" },
+        { cat: "Juegos", es: "¡Gol!", ro: "Gol!" },
+        { cat: "Juegos", es: "Has ganado tú.", ro: "Ai câștigat tu." },
+        { cat: "Juegos", es: "He perdido otra vez.", ro: "Am pierdut din nou." },
+        { cat: "Juegos", es: "¡Es muy divertido!", ro: "Este foarte distractiv!" },
+        { cat: "Juegos", es: "No quiero jugar a eso.", ro: "Nu vreau să mă joc asta." },
+        { cat: "Juegos", es: "¿Eres mi amigo?", ro: "Ești prietenul meu?" },
+        { cat: "Juegos", es: "Eres muy simpático.", ro: "Ești foarte simpatic." },
+        { cat: "Juegos", es: "¡Mira qué guay!", ro: "Uite ce mișto!" },
+        { cat: "Juegos", es: "Préstame tu juguete, por favor.", ro: "Împrumută-mi jucăria ta, te rog." },
+        { cat: "Juegos", es: "Ten cuidado.", ro: "Ai grijă." },
+        { cat: "Juegos", es: "¡Corre, corre!", ro: "Fugi, fugi!" },
+        { cat: "Juegos", es: "Espérame un momento.", ro: "Așteaptă-mă un moment." },
+        { cat: "Juegos", es: "No me gusta pelear.", ro: "Nu-mi place să mă bat." },
+        { cat: "Juegos", es: "Vamos a compartir.", ro: "Hai să împărțim." },
+        { cat: "Juegos", es: "¿Cuál es tu color favorito?", ro: "Care este culoarea ta preferată?" },
+        { cat: "Juegos", es: "Mi color favorito es el verde.", ro: "Culoarea mea preferată este verdele." },
+        { cat: "Juegos", es: "¿Cuántos años tienes?", ro: "Câți ani ai?" },
+        { cat: "Juegos", es: "Tengo ocho años.", ro: "Am opt ani." },
+        { cat: "Juegos", es: "¿Cuándo es tu cumpleaños?", ro: "Când este ziua ta?" },
+        { cat: "Juegos", es: "Mi cumple es en mayo.", ro: "Ziua mea este în mai." },
+        { cat: "Juegos", es: "¿Vienes a mi casa?", ro: "Vii la mine acasă?" },
+        { cat: "Juegos", es: "Mañana te veo.", ro: "Te văd mâine." },
+        { cat: "Juegos", es: "¡Qué susto me has dado!", ro: "Ce sperietură mi-ai tras!" },
+        { cat: "Juegos", es: "No pasa nada.", ro: "Nu-i nimic." },
+        { cat: "Juegos", es: "Estás en mi equipo.", ro: "Ești în echipa mea." },
+        { cat: "Juegos", es: "¡Lo hemos conseguido!", ro: "Am reușit!" },
+        { cat: "Juegos", es: "Tú eres el primero.", ro: "Tu ești primul." },
+        { cat: "Juegos", es: "Yo soy el último.", ro: "Eu sunt ultimul." },
+        { cat: "Juegos", es: "Me gusta tu camiseta.", ro: "Îmi place tricoul tău." },
+        { cat: "Juegos", es: "¿Me enseñas a jugar?", ro: "Mă înveți să mă joc?" },
+        { cat: "Juegos", es: "Es muy fácil.", ro: "Este foarte ușor." },
+        { cat: "Juegos", es: "Es un poco difícil.", ro: "Este puțin dificil." },
+        { cat: "Juegos", es: "¡Venga, tú puedes!", ro: "Haide, poți!" },
+        { cat: "Juegos", es: "¡Buen trabajo!", ro: "Bună treabă!" },
+        { cat: "Juegos", es: "No te enfades.", ro: "Nu te supăra." },
+        { cat: "Juegos", es: "Perdóname por lo de antes.", ro: "Iartă-mă pentru faza de mai devreme." },
+        { cat: "Juegos", es: "Somos mejores amigos.", ro: "Suntem cei mai buni prieteni." },
+        { cat: "Juegos", es: "¿Qué haces?", ro: "Ce faci?" },
+        { cat: "Juegos", es: "Estoy dibujando un coche.", ro: "Desenez o mașină." },
+        { cat: "Juegos", es: "Mira mi dibujo.", ro: "Uită-te la desenul meu." },
+        { cat: "Juegos", es: "¡Qué bonito!", ro: "Ce frumos!" },
+        { cat: "Juegos", es: "No toques eso, por favor.", ro: "Nu atinge asta, te rog." },
+        { cat: "Juegos", es: "¡Ayúdame a recoger!", ro: "Ajută-mă să strâng!" },
+        { cat: "Juegos", es: "¡Ya voy!", ro: "Acum vin!" },
+
+        // 4. Casa y Rutinas
+        { cat: "En Casa", es: "Tengo hambre.", ro: "Mi-e foame." },
+        { cat: "En Casa", es: "Tengo sed.", ro: "Mi-e sete." },
+        { cat: "En Casa", es: "¿Qué hay de comer?", ro: "Ce avem de mâncare?" },
+        { cat: "En Casa", es: "No me gusta la verdura.", ro: "Nu-mi plac legumele." },
+        { cat: "En Casa", es: "¡Está riquísimo!", ro: "Este delicios!" },
+        { cat: "En Casa", es: "¿Me das más agua?", ro: "Îmi mai dai apă?" },
+        { cat: "En Casa", es: "Ya estoy lleno.", ro: "M-am săturat." },
+        { cat: "En Casa", es: "Me voy a duchar.", ro: "Mă duc să fac duș." },
+        { cat: "En Casa", es: "¿Dónde está mi pijama?", ro: "Unde e pijama mea?" },
+        { cat: "En Casa", es: "Tengo sueño.", ro: "Mi-e somn." },
+        { cat: "En Casa", es: "Me voy a la cama.", ro: "Mă duc la culcare." },
+        { cat: "En Casa", es: "Buenas noches, mamá.", ro: "Noapte bună, mamă." },
+        { cat: "En Casa", es: "Papá, ¿me lees un cuento?", ro: "Tati, îmi citești o poveste?" },
+        { cat: "En Casa", es: "Me voy a lavar los dientes.", ro: "Mă spăl pe dinți." },
+        { cat: "En Casa", es: "¿Dónde están mis zapatos?", ro: "Unde sunt pantofii mei?" },
+        { cat: "En Casa", es: "Ayúdame a atar los cordones.", ro: "Ajută-mă să leg șireturile." },
+        { cat: "En Casa", es: "Voy a ordenar mi habitación.", ro: "O să-mi fac ordine în cameră." },
+        { cat: "En Casa", es: "¿Puedo ver los dibujos?", ro: "Pot să mă uit la desene?" },
+        { cat: "En Casa", es: "Solo un ratito más.", ro: "Doar încă puțin." },
+        { cat: "En Casa", es: "¡Ya es tarde!", ro: "E deja târziu!" },
+        { cat: "En Casa", es: "Despiértame a las ocho.", ro: "Trezește-mă la ora opt." },
+        { cat: "En Casa", es: "Tengo que hacer los deberes.", ro: "Trebuie să-mi fac temele." },
+        { cat: "En Casa", es: "Pon la mesa, por favor.", ro: "Pune masa, te rog." },
+        { cat: "En Casa", es: "Recoge tus juguetes.", ro: "Strânge-ți jucăriile." },
+        { cat: "En Casa", es: "¿Puedo tomar un postre?", ro: "Pot să iau un desert?" },
+        { cat: "En Casa", es: "Me duele la tripa.", ro: "Mă doare burta." },
+        { cat: "En Casa", es: "No encuentro mi peluche.", ro: "Nu-mi găsesc plușul." },
+        { cat: "En Casa", es: "¡Mira qué desorden!", ro: "Ce dezordine!" },
+        { cat: "En Casa", es: "Vamos a dar un paseo.", ro: "Mergem la o plimbare." },
+        { cat: "En Casa", es: "Cierra la ventana, tengo frío.", ro: "Închide fereastra, mi-e frig." },
+        { cat: "En Casa", es: "Abre la puerta, tengo calor.", ro: "Deschide ușa, mi-e cald." },
+        { cat: "En Casa", es: "¿Dónde está el mando?", ro: "Unde este telecomanda?" },
+        { cat: "En Casa", es: "Ayúdame con la mochila.", ro: "Ajută-mă cu rucsacul." },
+        { cat: "En Casa", es: "Me gusta mucho esta sopa.", ro: "Îmi place mult supa asta." },
+        { cat: "En Casa", es: "¿Puedo invitar a un amigo?", ro: "Pot să invit un prieten?" },
+        { cat: "En Casa", es: "Hoy no hay colegio.", ro: "Azi nu e școală." },
+        { cat: "En Casa", es: "Es fin de semana.", ro: "Este weekend." },
+        { cat: "En Casa", es: "Vamos a visitar a los abuelos.", ro: "Mergem să-i vizităm pe bunici." },
+        { cat: "En Casa", es: "Mi hermano está llorando.", ro: "Fratele meu plânge." },
+        { cat: "En Casa", es: "Mi hermana es pequeña.", ro: "Sora mea e mică." },
+        { cat: "En Casa", es: "¿Dónde está el gato?", ro: "Unde e pisica?" },
+        { cat: "En Casa", es: "El perro tiene hambre.", ro: "Câinelui îi e foame." },
+        { cat: "En Casa", es: "Dame un beso.", ro: "Dă-mi un pupic." },
+        { cat: "En Casa", es: "Dame un abrazo.", ro: "Îmbrățișează-mă." },
+        { cat: "En Casa", es: "Te quiero mucho.", ro: "Te iubesc mult." },
+        { cat: "En Casa", es: "¿A qué hora cenamos?", ro: "La ce oră cinăm?" },
+        { cat: "En Casa", es: "Lávate las manos.", ro: "Spală-te pe mâini." },
+        { cat: "En Casa", es: "Peínate el pelo.", ro: "Piaptănă-ți părul." },
+        { cat: "En Casa", es: "La ropa está limpia.", ro: "Hainele sunt curate." },
+        { cat: "En Casa", es: "Esta camiseta está sucia.", ro: "Tricoul acesta este murdar." },
+
+        // 5. Emociones
+        { cat: "Emociones", es: "Estoy muy feliz.", ro: "Sunt foarte fericit." },
+        { cat: "Emociones", es: "Estoy triste.", ro: "Sunt trist." },
+        { cat: "Emociones", es: "Estoy enfadado.", ro: "Sunt supărat (nervos)." },
+        { cat: "Emociones", es: "Tengo miedo.", ro: "Mi-e frică." },
+        { cat: "Emociones", es: "Estoy cansado.", ro: "Sunt obosit." },
+        { cat: "Emociones", es: "Estoy aburrido.", ro: "Sunt plictisit." },
+        { cat: "Emociones", es: "Estoy emocionado.", ro: "Sunt emoționat (entuziasmat)." },
+        { cat: "Emociones", es: "Estoy nervioso.", ro: "Sunt nervos (agitat)." },
+        { cat: "Emociones", es: "¡Qué sorpresa!", ro: "Ce surpriză!" },
+        { cat: "Emociones", es: "Me da vergüenza.", ro: "Mi-e rușine." },
+        { cat: "Emociones", es: "No me gusta estar solo.", ro: "Nu-mi place să fiu singur." },
+        { cat: "Emociones", es: "Quiero un abrazo.", ro: "Vreau o îmbrățișare." },
+        { cat: "Emociones", es: "Me siento mal.", ro: "Mă simt rău." },
+        { cat: "Emociones", es: "Me siento mucho mejor.", ro: "Mă simt mult mai bine." },
+        { cat: "Emociones", es: "¡Estoy muy orgulloso!", ro: "Sunt foarte mândru!" },
+        { cat: "Emociones", es: "Eso no es justo.", ro: "Nu e drept." },
+        { cat: "Emociones", es: "¡Qué alegría verte!", ro: "Ce bucurie să te văd!" },
+        { cat: "Emociones", es: "Estoy preocupado.", ro: "Sunt îngrijorat." },
+        { cat: "Emociones", es: "No te pongas triste.", ro: "Nu fi trist." },
+        { cat: "Emociones", es: "¡Anímate!", ro: "Înveselește-te!" },
+
+        // 6. Calle
+        { cat: "La Calle", es: "¿Dónde está el parque?", ro: "Unde este parcul?" },
+        { cat: "La Calle", es: "Vamos a cruzar la calle.", ro: "Hai să traversăm strada." },
+        { cat: "La Calle", es: "¡Mira el semáforo!", ro: "Uită-te la semafor!" },
+        { cat: "La Calle", es: "Está en rojo, espera.", ro: "E roșu, așteaptă." },
+        { cat: "La Calle", es: "Está en verde, pasa.", ro: "E verde, treci." },
+        { cat: "La Calle", es: "Dame la mano.", ro: "Dă-mi mâna." },
+        { cat: "La Calle", es: "¿Cuánto cuesta esto?", ro: "Cât costă asta?" },
+        { cat: "La Calle", es: "Quiero un helado de fresa.", ro: "Vreau o înghețată de căpșuni." },
+        { cat: "La Calle", es: "¿Tienen caramelos?", ro: "Aveți bomboane?" },
+        { cat: "La Calle", es: "Quiero comprar un regalo.", ro: "Vreau să cumpăr un cadou." },
+        { cat: "La Calle", es: "¿Dónde está la farmacia?", ro: "Unde este farmacia?" },
+        { cat: "La Calle", es: "La panadería está allí.", ro: "Brutăria este acolo." },
+        { cat: "La Calle", es: "¿Hay un supermercado cerca?", ro: "Există un supermarket aproape?" },
+        { cat: "La Calle", es: "Me gusta ese juguete.", ro: "Îmi place jucăria aceea." },
+        { cat: "La Calle", es: "¿Podemos ir a los columpios?", ro: "Putem merge la leagăne?" },
+        { cat: "La Calle", es: "Mira ese perro tan grande.", ro: "Uită-te la câinele acela așa mare." },
+        { cat: "La Calle", es: "¡Cuidado con el coche!", ro: "Atenție la mașină!" },
+        { cat: "La Calle", es: "Nos hemos perdido.", ro: "Ne-am rătăcit." },
+        { cat: "La Calle", es: "¿Cómo se va al centro?", ro: "Cum se ajunge în centru?" },
+        { cat: "La Calle", es: "El autobús llega pronto.", ro: "Autobuzul ajunge curând." },
+        { cat: "La Calle", es: "Subimos al tren.", ro: "Urcăm în tren." },
+        { cat: "La Calle", es: "Bajamos en la próxima parada.", ro: "Coborâm la următoarea stație." },
+        { cat: "La Calle", es: "Hay mucha gente hoy.", ro: "E multă lume azi." },
+        { cat: "La Calle", es: "Hace mucho sol.", ro: "Hace mucho sol." },
+        { cat: "La Calle", es: "Está lloviendo.", ro: "Plouă." },
+        { cat: "La Calle", es: "¡Mira el arcoíris!", ro: "Uită-te la curcubeu!" },
+        { cat: "La Calle", es: "Tengo calor fuera.", ro: "Mi-e cald afară." },
+        { cat: "La Calle", es: "Hay nieve en el suelo.", ro: "E zăpadă pe jos." },
+        { cat: "La Calle", es: "Me gusta caminar por aquí.", ro: "Îmi place să merg pe aici." },
+        { cat: "La Calle", es: "¡Corre, que perdemos el bus!", ro: "Fugi, că pierdem autobuzul!" },
+
+        // 7. Cuerpo y Salud
+        { cat: "Salud", es: "Me duele la cabeza.", ro: "Mă doare capul." },
+        { cat: "Salud", es: "Me duele la garganta.", ro: "Mă doare gâtul." },
+        { cat: "Salud", es: "Tengo tos.", ro: "Am tuse." },
+        { cat: "Salud", es: "Me he caído.", ro: "Am căzut." },
+        { cat: "Salud", es: "Tengo una herida aquí.", ro: "Am o rană aici." },
+        { cat: "Salud", es: "Necesito una tirita.", ro: "Am nevoie de un plasture." },
+        { cat: "Salud", es: "Me sale sangre.", ro: "Îmi curge sânge." },
+        { cat: "Salud", es: "Lávame la herida.", ro: "Spală-mi rana." },
+        { cat: "Salud", es: "Tengo fiebre.", ro: "Am febră." },
+        { cat: "Salud", es: "Estoy mareado.", ro: "Sunt amețit." },
+        { cat: "Salud", es: "Mis manos están frías.", ro: "Mâinile mele sunt reci." },
+        { cat: "Salud", es: "Tengo los pies cansados.", ro: "Am picioarele obosite." },
+        { cat: "Salud", es: "Abre la boca.", ro: "Deschide gura." },
+        { cat: "Salud", es: "Di \"aaaa\".", ro: "Spune \"aaaa\"." },
+        { cat: "Salud", es: "Tienes que descansar.", ro: "Trebuie să te odihnești." },
+        { cat: "Salud", es: "Bebe mucho líquido.", ro: "Bea multe lichide." },
+        { cat: "Salud", es: "Me pica el brazo.", ro: "Mă mănâncă brațul." },
+        { cat: "Salud", es: "Me he dado un golpe.", ro: "M-am lovit." },
+        { cat: "Salud", es: "¡Ay, qué dolor!", ro: "Au, ce durere!" },
+        { cat: "Salud", es: "Mañana estarás mejor.", ro: "Mâine vei fi mai bine." },
+
+        // 8. Comida y Bebida
+        { cat: "Comida", es: "Tengo mucha sed.", ro: "Mi-e foarte sete." },
+        { cat: "Comida", es: "Quiero un vaso de leche.", ro: "Vreau un pahar cu lapte." },
+        { cat: "Comida", es: "El zumo está frío.", ro: "Sucul e rece." },
+        { cat: "Comida", es: "Me gusta el chocolate.", ro: "Îmi place ciocolata." },
+        { cat: "Comida", es: "¿Me das una manzana?", ro: "Îmi dai un măr?" },
+        { cat: "Comida", es: "El pan está tierno.", ro: "Pâinea e moale." },
+        { cat: "Comida", es: "La fruta es sana.", ro: "Fructele sunt sănătoase." },
+        { cat: "Comida", es: "Quiero galletas de postre.", ro: "Vreau biscuiți la desert." },
+        { cat: "Comida", es: "No quiero más comida.", ro: "Nu mai vreau mâncare." },
+        { cat: "Comida", es: "¿Me pasas la sal?", ro: "Îmi dai sarea?" },
+        { cat: "Comida", es: "El agua está muy rica.", ro: "Apa e foarte bună." },
+        { cat: "Comida", es: "Prefiero comer pasta.", ro: "Prefer să mănânc paste." },
+        { cat: "Comida", es: "La pizza es mi favorita.", ro: "Pizza e preferata mea." },
+        { cat: "Comida", es: "Cuidado, que quema.", ro: "Atenție, arde." },
+        { cat: "Comida", es: "La sopa está caliente.", ro: "Supa e caldă." },
+        { cat: "Comida", es: "¿Puedo comer un caramelo?", ro: "Pot să mănânc o bomboană?" },
+        { cat: "Comida", es: "Lávate antes de comer.", ro: "Spală-te înainte de masă." },
+        { cat: "Comida", es: "Usa la servilleta.", ro: "Folosește șervețelul." },
+        { cat: "Comida", es: "Mastica bien la comida.", ro: "Mestecă bine mâncarea." },
+        { cat: "Comida", es: "¡Buen provecho!", ro: "Poftă bună!" },
+
+        // 9. Animales
+        { cat: "Animales", es: "El gato hace \"miau\".", ro: "Pisica face \"miau\"." },
+        { cat: "Animales", es: "El perro hace \"guau\".", ro: "Câinele face \"ham\"." },
+        { cat: "Animales", es: "Mira ese pájaro volar.", ro: "Uită-te la pasărea aceea zburând." },
+        { cat: "Animales", es: "Hay una mariposa ahí.", ro: "E un fluture acolo." },
+        { cat: "Animales", es: "Me gustan los caballos.", ro: "Îmi plac caii." },
+        { cat: "Animales", es: "El elefante es enorme.", ro: "Elefantul e enorm." },
+        { cat: "Animales", es: "El león es el rey.", ro: "Leul este regele." },
+        { cat: "Animales", es: "Las flores huelen bien.", ro: "Florile miros frumos." },
+        { cat: "Animales", es: "El árbol tiene hojas verdes.", ro: "Copacul are frunze verzi." },
+        { cat: "Animales", es: "Vamos a la playa.", ro: "Mergem la plajă." },
+        { cat: "Animales", es: "El mar es azul.", ro: "Marea e albastră." },
+        { cat: "Animales", es: "Hay mucha arena aquí.", ro: "E mult nisip aici." },
+        { cat: "Animales", es: "Mira los peces.", ro: "Uită-te la pești." },
+        { cat: "Animales", es: "La luna brilla de noche.", ro: "Luna strălucește noaptea." },
+        { cat: "Animales", es: "El sol sale de día.", ro: "Soarele răsare ziua." },
+        { cat: "Animales", es: "Hay muchas estrellas.", ro: "Sunt multe stele." },
+        { cat: "Animales", es: "¡Qué montaña más alta!", ro: "Ce munte înalt!" },
+        { cat: "Animales", es: "Me gusta el campo.", ro: "Îmi place la țară (câmpul)." },
+        { cat: "Animales", es: "El conejo es suave.", ro: "Iepurele e moale." },
+        { cat: "Animales", es: "Cuidado con la abeja.", ro: "Atenție la albină." },
+
+        // 10. Tiempo y Números
+        { cat: "Tiempo", es: "¿Qué hora es?", ro: "Cât e ceasul?" },
+        { cat: "Tiempo", es: "Son las nueve en punto.", ro: "E ora nouă fix." },
+        { cat: "Tiempo", es: "Es muy temprano.", ro: "E foarte devreme." },
+        { cat: "Tiempo", es: "Hoy es lunes.", ro: "Azi e luni." },
+        { cat: "Tiempo", es: "Mañana es martes.", ro: "Mâine e marți." },
+        { cat: "Tiempo", es: "Ayer fue domingo.", ro: "Ieri a fost duminică." },
+        { cat: "Tiempo", es: "Uno, dos, tres.", ro: "Unu, doi, trei." },
+        { cat: "Tiempo", es: "Cuatro, cinco, seis.", ro: "Patru, cinci, șase." },
+        { cat: "Tiempo", es: "Siete, ocho, nueve, diez.", ro: "Șapte, opt, nouă, zece." },
+        { cat: "Tiempo", es: "Tengo diez dedos.", ro: "Am zece degete." },
+        { cat: "Tiempo", es: "Falta poco tiempo.", ro: "Mai e puțin timp." },
+        { cat: "Tiempo", es: "Un minuto, por favor.", ro: "Un minut, vă rog." },
+        { cat: "Tiempo", es: "La semana tiene siete días.", ro: "Săptămâna are șapte zile." },
+        { cat: "Tiempo", es: "Estamos en primavera.", ro: "Suntem în primăvară." },
+        { cat: "Tiempo", es: "En verano hace calor.", ro: "Vara e cald." },
+        { cat: "Tiempo", es: "En otoño caen las hojas.", ro: "Toamna cad frunzele." },
+        { cat: "Tiempo", es: "En invierno hace frío.", ro: "Iarna e frig." },
+        { cat: "Tiempo", es: "Falta un mes para mi cumple.", ro: "Mai e o lună până la ziua mea." },
+        { cat: "Tiempo", es: "Es la hora de comer.", ro: "E ora mesei." },
+        { cat: "Tiempo", es: "¡Rápido, llegamos tarde!", ro: "Repede, întârziem!" },
+
+        // 11. Ropa
+        { cat: "Ropa", es: "Ponte la chaqueta.", ro: "Pune-ți geaca." },
+        { cat: "Ropa", es: "Quítate los zapatos.", ro: "Scoate-ți pantofii." },
+        { cat: "Ropa", es: "Mi camiseta es roja.", ro: "Tricoul meu e roșu." },
+        { cat: "Ropa", es: "Tus pantalones son cortos.", ro: "Pantalonii tăi sunt scurți." },
+        { cat: "Ropa", es: "Me gusta ese vestido.", ro: "Îmi place rochia aceea." },
+        { cat: "Ropa", es: "El cielo es azul.", ro: "Cerul e albastru." },
+        { cat: "Ropa", es: "La hierba es verde.", ro: "Iarba e verde." },
+        { cat: "Ropa", es: "El sol es amarillo.", ro: "Soarele e galben." },
+        { cat: "Ropa", es: "Mi mochila es rosa.", ro: "Rucsacul meu e roz." },
+        { cat: "Ropa", es: "El chocolate es marrón.", ro: "Ciocolata e maro." },
+        { cat: "Ropa", es: "La nieve es blanca.", ro: "Zăpada e albă." },
+        { cat: "Ropa", es: "El gato es negro.", ro: "Pisica e neagră." },
+        { cat: "Ropa", es: "Me gusta el color naranja.", ro: "Îmi place culoarea portocalie." },
+        { cat: "Ropa", es: "Necesito calcetines limpios.", ro: "Am nevoie de șosete curate." },
+        { cat: "Ropa", es: "¿Dónde está mi gorra?", ro: "Unde e șapca mea?" },
+        { cat: "Ropa", es: "El abrigo es muy gordo.", ro: "Paltonul e foarte gros." },
+        { cat: "Ropa", es: "Mis zapatillas son nuevas.", ro: "Adidașii mei sunt noi." },
+        { cat: "Ropa", es: "Abróchate los botones.", ro: "Încheie-ți nasturii." },
+        { cat: "Ropa", es: "Súbete la cremallera.", ro: "Încheie fermoarul." },
+        { cat: "Ropa", es: "¡Qué guapo estás hoy!", ro: "Ce chipeș ești azi!" },
+
+        // 12. Preguntas
+        { cat: "Preguntas", es: "¿Qué es esto?", ro: "Ce este asta?" },
+        { cat: "Preguntas", es: "¿Quién es él?", ro: "Cine este el?" },
+        { cat: "Preguntas", es: "¿Dónde vas?", ro: "Unde mergi?" },
+        { cat: "Preguntas", es: "¿Por qué lloras?", ro: "De ce plângi?" },
+        { cat: "Preguntas", es: "¿Cuándo empezamos?", ro: "Când începem?" },
+        { cat: "Preguntas", es: "¿Cómo se hace esto?", ro: "Cum se face asta?" },
+        { cat: "Preguntas", es: "¿Me puedes ayudar?", ro: "Poți să mă ajuți?" },
+        { cat: "Preguntas", es: "¿Sabes dónde está?", ro: "Știi unde este?" },
+        { cat: "Preguntas", es: "¿Qué ha pasado?", ro: "Ce s-a întâmplat?" },
+        { cat: "Preguntas", es: "¿Te gusta la música?", ro: "Îți place muzica?" },
+        { cat: "Preguntas", es: "¿Quieres un poco?", ro: "Vrei puțin?" },
+        { cat: "Preguntas", es: "¿Verdad que sí?", ro: "Nu-i așa?" },
+        { cat: "Preguntas", es: "¿Estás seguro?", ro: "Ești sigur?" },
+        { cat: "Preguntas", es: "¿Qué quieres decir?", ro: "Ce vrei să spui?" },
+        { cat: "Preguntas", es: "¿Me das un papel?", ro: "Îmi dai o foaie?" },
+        { cat: "Preguntas", es: "¿Dónde vives?", ro: "Unde locuiești?" },
+        { cat: "Preguntas", es: "¿Tienes hermanos?", ro: "Ai frați?" },
+        { cat: "Preguntas", es: "¿Puedo jugar yo también?", ro: "Pot să mă joc și eu?" },
+        { cat: "Preguntas", es: "¿A qué hora termina?", ro: "La ce oră se termină?" },
+        { cat: "Preguntas", es: "¿Está lejos de aquí?", ro: "E departe de aici?" },
+
+        // 13. Verbos
+        { cat: "Acciones", es: "Voy a correr un poco.", ro: "O să alerg puțin." },
+        { cat: "Acciones", es: "Me gusta saltar.", ro: "Îmi place să sar." },
+        { cat: "Acciones", es: "Puedo nadar muy bien.", ro: "Știu să înot foarte bine." },
+        { cat: "Acciones", es: "Vamos a cantar una canción.", ro: "Hai să cântăm un cântec." },
+        { cat: "Acciones", es: "Baila conmigo.", ro: "Dansează cu mine." },
+        { cat: "Acciones", es: "Escribe tu nombre aquí.", ro: "Scrie numele tău aici." },
+        { cat: "Acciones", es: "Lee este cuento.", ro: "Citește povestea asta." },
+        { cat: "Acciones", es: "Dibuja una casa.", ro: "Desenează o casă." },
+        { cat: "Acciones", es: "Corta el papel.", ro: "Taie hârtia." },
+        { cat: "Acciones", es: "Pega el cromo aquí.", ro: "Lipește abțibildul aici." },
+        { cat: "Acciones", es: "Escucha lo que digo.", ro: "Ascultă ce spun." },
+        { cat: "Acciones", es: "Mira por la ventana.", ro: "Uită-te pe fereastră." },
+        { cat: "Acciones", es: "Abre la caja.", ro: "Deschide cutia." },
+        { cat: "Acciones", es: "Cierra el bote.", ro: "Închide borcanul." },
+        { cat: "Acciones", es: "Sube las escaleras.", ro: "Urcă scările." },
+        { cat: "Acciones", es: "Baja con cuidado.", ro: "Coboară cu grijă." },
+        { cat: "Acciones", es: "Siéntate en la silla.", ro: "Așază-te pe scaun." },
+        { cat: "Acciones", es: "Levántate del suelo.", ro: "Ridică-te de pe jos." },
+        { cat: "Acciones", es: "Camina despacio.", ro: "Mergi rar (încet)." },
+        { cat: "Acciones", es: "¡Lanza la pelota!", ro: "Aruncă mingea!" },
+
+        // 14. Descripciones
+        { cat: "Descripciones", es: "Es muy grande.", ro: "Este foarte mare." },
+        { cat: "Descripciones", es: "Es pequeño.", ro: "Este mic." },
+        { cat: "Descripciones", es: "El coche es rápido.", ro: "Mașina este rapidă." },
+        { cat: "Descripciones", es: "La tortuga es lenta.", ro: "Broasca țestoasă este înceată." },
+        { cat: "Descripciones", es: "Está muy limpio.", ro: "Este foarte curat." },
+        { cat: "Descripciones", es: "Está sucio.", ro: "Este murdar." },
+        { cat: "Descripciones", es: "Es suave.", ro: "Este moale (catifelat)." },
+        { cat: "Descripciones", es: "Es duro.", ro: "Este tare." },
+        { cat: "Descripciones", es: "Hace calor.", ro: "E cald." },
+        { cat: "Descripciones", es: "Hace frío.", ro: "E frig." },
+        { cat: "Descripciones", es: "Es bonito.", ro: "E frumos." },
+        { cat: "Descripciones", es: "Es feo.", ro: "E urât." },
+        { cat: "Descripciones", es: "La sopa está caliente.", ro: "Supa e caldă." },
+        { cat: "Descripciones", es: "El helado está frío.", ro: "Înghețata e rece." },
+        { cat: "Descripciones", es: "Mi perro es bueno.", ro: "Câinele meu e bun." },
+        { cat: "Descripciones", es: "El examen fue fácil.", ro: "Examenul a fost ușor." },
+        { cat: "Descripciones", es: "El ejercicio es difícil.", ro: "Exercițiul e greu." },
+        { cat: "Descripciones", es: "La maleta pesa mucho.", ro: "Valiza cântărește mult." },
+        { cat: "Descripciones", es: "La pluma no pesa nada.", ro: "Pana nu cântărește nimic." },
+        { cat: "Descripciones", es: "¡Es fantástico!", ro: "E fantastic!" },
+
+        // 15. Deporte
+        { cat: "Deportes", es: "¡Vamos a jugar al fútbol!", ro: "Hai să jucăm fotbal!" },
+        { cat: "Deportes", es: "Yo soy el portero.", ro: "Eu sunt portarul." },
+        { cat: "Deportes", es: "Tira a puerta.", ro: "Șutează la poartă." },
+        { cat: "Deportes", es: "¡Qué buen pase!", ro: "Ce pasă bună!" },
+        { cat: "Deportes", es: "He llegado un gol.", ro: "Am dat un gol." },
+        { cat: "Deportes", es: "Me gusta el baloncesto.", ro: "Îmi place baschetul." },
+        { cat: "Deportes", es: "¡Canasta!", ro: "Coș!" },
+        { cat: "Deportes", es: "Vamos a saltar a la comba.", ro: "Hai să sărim coarda." },
+        { cat: "Deportes", es: "¿Quién quiere jugar al pilla-pilla?", ro: "Cine vrea să se joace de-a prinselea?" },
+        { cat: "Deportes", es: "¡Te pillé!", ro: "Te-am prins!" },
+        { cat: "Deportes", es: "No vale hacer trampas.", ro: "Nu e voie să trișezi." },
+        { cat: "Deportes", es: "Es mi turno de tirar.", ro: "E rândul meu să arunc." },
+        { cat: "Deportes", es: "¡Gané la carrera!", ro: "Am câștigat cursa!" },
+        { cat: "Deportes", es: "Estás eliminado.", ro: "Ești eliminat." },
+        { cat: "Deportes", es: "Empezamos otra vez.", ro: "Începem din nou." },
+        { cat: "Deportes", es: "¿Hacemos equipos?", ro: "Facem echipe?" },
+        { cat: "Deportes", es: "Los chicos contra las chicas.", ro: "Băieții contra fetelor." },
+        { cat: "Deportes", es: "¡Ánimo, equipo!", ro: "Curaj, echipă!" },
+        { cat: "Deportes", es: "Hemos empatado.", ro: "Am făcut egal." },
+        { cat: "Deportes", es: "Me lo he pasado genial.", ro: "M-am distrat de minune." },
+
+        // 16. Expresiones
+        { cat: "Expresiones", es: "¡Claro que sí!", ro: "Sigur că da!" },
+        { cat: "Expresiones", es: "Por supuesto.", ro: "Bineînțeles." },
+        { cat: "Expresiones", es: "No lo sé.", ro: "Nu știu." },
+        { cat: "Expresiones", es: "No tengo ni idea.", ro: "N-am nicio idee." },
+        { cat: "Expresiones", es: "Tal vez / Quizás.", ro: "Poate." },
+        { cat: "Expresiones", es: "A lo mejor voy.", ro: "S-ar putea să merg." },
+        { cat: "Expresiones", es: "¡Qué buena idea!", ro: "Ce idee bună!" },
+        { cat: "Expresiones", es: "¡No me digas!", ro: "Nu-mi spune! / Nu zău!" },
+        { cat: "Expresiones", es: "¡Vaya lío!", ro: "Ce încurcătură!" },
+        { cat: "Expresiones", es: "¡Menos mal!", ro: "Mai bine așa! / Slavă domnului!" },
+        { cat: "Expresiones", es: "¡Cuidado!", ro: "Atenție!" },
+        { cat: "Expresiones", es: "¡Date prisa!", ro: "Grăbește-te!" },
+        { cat: "Expresiones", es: "¡Qué bien!", ro: "Ce bine!" },
+        { cat: "Expresiones", es: "¡Qué pena!", ro: "Ce păcat!" },
+        { cat: "Expresiones", es: "¡Qué lástima!", ro: "Ce păcat! (intens)" },
+        { cat: "Expresiones", es: "No me importa.", ro: "Nu mă interesează / Nu-mi pasă." },
+        { cat: "Expresiones", es: "Me da igual.", ro: "Mi-e totuna." },
+        { cat: "Expresiones", es: "¡Basta ya!", ro: "Destul! / Gata!" },
+        { cat: "Expresiones", es: "¡Qué hambre tengo!", ro: "Ce foame mi-e!" },
+        { cat: "Expresiones", es: "¡No me lo creo!", ro: "Nu-mi vine să cred!" },
+
+        // 17. Más Aula
+        { cat: "Más Aula", es: "¿Puedo borrar la pizarra?", ro: "Pot să șterg tabla?" },
+        { cat: "Más Aula", es: "He olvidado mi lápiz.", ro: "Mi-creionul." },
+        { cat: "Más Aula", es: "¿Me das un trozo de papel?", ro: "Îmi dai o bucată de hârtie?" },
+        { cat: "Más Aula", es: "No tengo tijeras.", ro: "Nu am foarfecă." },
+        { cat: "Más Aula", es: "La profe es muy buena.", ro: "Profesoara e foarte bună." },
+        { cat: "Más Aula", es: "¿Cuándo es el examen?", ro: "Când e examenul?" },
+        { cat: "Más Aula", es: "He sacado un diez.", ro: "Am luat zece." },
+        { cat: "Más Aula", es: "Tengo que estudiar mucho.", ro: "Trebuie să învăț mult." },
+        { cat: "Más Aula", es: "No me sale el ejercicio.", ro: "Nu-mi iese exercițiul." },
+        { cat: "Más Aula", es: "¿Cómo se pronuncia esto?", ro: "Cum se pronunță asta?" },
+        { cat: "Más Aula", es: "Habla más despacio, por favor.", ro: "Vorbește mai rar, te rog." },
+        { cat: "Más Aula", es: "No te he oído bien.", ro: "Nu te-am auzit bine." },
+        { cat: "Más Aula", es: "¿Puedes hablar más alto?", ro: "Poți să vorbești mai tare?" },
+        { cat: "Más Aula", es: "Saca punta al lápiz.", ro: "Ascute creionul." },
+        { cat: "Más Aula", es: "Tira los papeles a la papelera.", ro: "Aruncă hârțiile la coș." },
+        { cat: "Más Aula", es: "Ordena tu mesa.", ro: "Fă-ți ordine pe masă." },
+        { cat: "Más Aula", es: "Levanta la mano para hablar.", ro: "Ridică mâna ca să vorbești." },
+        { cat: "Más Aula", es: "No interrumpas a la profe.", ro: "Nu o întrerupe pe profesoară." },
+        { cat: "Más Aula", es: "Escucha a tus compañeros.", ro: "Ascultă-ți colegii." },
+        { cat: "Más Aula", es: "Estamos trabajando en grupo.", ro: "Lucrăm în grup." },
+
+        // 18. Tecnología
+        { cat: "Tecnología", es: "¿Puedo jugar con la tableta?", ro: "Pot să mă joc pe tabletă?" },
+        { cat: "Tecnología", es: "Ponme los dibujos animados.", ro: "Pune-mi desenele animate." },
+        { cat: "Tecnología", es: "Se ha acabado la batería.", ro: "S-a terminat bateria." },
+        { cat: "Tecnología", es: "¿Dónde está el cargador?", ro: "Unde este încărcătorul?" },
+        { cat: "Tecnología", es: "Me gusta este videojuego.", ro: "Îmi place acest joc video." },
+        { cat: "Tecnología", es: "No funciona el ordenador.", ro: "Nu merge calculatorul." },
+        { cat: "Tecnología", es: "Préstame tus auriculares.", ro: "Împrumută-mi căștile tale." },
+        { cat: "Tecnología", es: "Vamos al cine.", ro: "Mergem la cinematograf." },
+        { cat: "Tecnología", es: "¿Vemos una película?", ro: "Ne uităm la un film?" },
+        { cat: "Tecnología", es: "Me gusta leer cómics.", ro: "Îmi place să citesc benzi desenate." },
+        { cat: "Tecnología", es: "Mis dibujos favoritos son estos.", ro: "Desenele mele preferate sunt acestea." },
+        { cat: "Tecnología", es: "¿Tienes Wi-Fi?", ro: "Ai Wi-Fi?" },
+        { cat: "Tecnología", es: "¿Cuál es la contraseña?", ro: "Care este parola?" },
+        { cat: "Tecnología", es: "Hazme una foto, por favor.", ro: "Fă-mi o poză, te rog." },
+        { cat: "Tecnología", es: "¡Mira este video tan gracioso!", ro: "Uită-te la clipul ăsta așa amuzant!" },
+        { cat: "Tecnología", es: "Quiero escuchar música.", ro: "Vreau să ascult muzică." },
+        { cat: "Tecnología", es: "Sube el volumen.", ro: "Dă volumul mai tare." },
+        { cat: "Tecnología", es: "Baja el volumen, está muy alto.", ro: "Dă volumul mai încet, e prea tare." },
+        { cat: "Tecnología", es: "¡Qué guay es este juego!", ro: "Ce mișto e jocul ăsta!" },
+        { cat: "Tecnología", es: "¡He pasado de nivel!", ro: "Am trecut nivelul!" },
+
+        // 19. Cumpleaños
+        { cat: "Fiestas", es: "¡Feliz cumpleaños!", ro: "La mulți ani!" },
+        { cat: "Fiestas", es: "Hoy es mi cumple.", ro: "Azi e ziua mea." },
+        { cat: "Fiestas", es: "Te invito a mi fiesta.", ro: "Te invit la petrecerea mea." },
+        { cat: "Fiestas", es: "¡Qué tarta más rica!", ro: "Ce tort bun!" },
+        { cat: "Fiestas", es: "Sopla las velas.", ro: "Suflă în lumânări." },
+        { cat: "Fiestas", es: "¡Pide un deseo!", ro: "Pune-ți o dorință!" },
+        { cat: "Fiestas", es: "Gracias por el regalo.", ro: "Mulțumesc pentru cadou." },
+        { cat: "Fiestas", es: "¡Me encanta!", ro: "Îmi place la nebunie!" },
+        { cat: "Fiestas", es: "¿Quieres un trozo de pastel?", ro: "Vrei o felie de tort?" },
+        { cat: "Fiestas", es: "Vamos a jugar a la piñata.", ro: "Hai să ne jucăm cu piñata." },
+        { cat: "Fiestas", es: "¡Feliz Navidad!", ro: "Crăciun fericit!" },
+        { cat: "Fiestas", es: "¡Feliz Año Nuevo!", ro: "Un an nou fericit!" },
+        { cat: "Fiestas", es: "Me gusta disfrazarme.", ro: "Îmi place să mă deghizez." },
+        { cat: "Fiestas", es: "¿De qué vas disfrazado?", ro: "În ce ești deghizat?" },
+        { cat: "Fiestas", es: "¡Qué susto de Halloween!", ro: "Ce sperietură de Halloween!" },
+        { cat: "Fiestas", es: "Los Reyes Magos vienen pronto.", ro: "Vin regii magi curând." },
+        { cat: "Fiestas", es: "He sido muy bueno este año.", ro: "Am fost foarte cuminte anul ăsta." },
+        { cat: "Fiestas", es: "¡Mira cuántos regalos!", ro: "Uită-te câte cadouri!" },
+        { cat: "Fiestas", es: "Me gusta la música de la fiesta.", ro: "Îmi place muzica de la petrecere." },
+        { cat: "Fiestas", es: "¡A bailar!", ro: "La dans!" },
+
+        // 20. Despedidas
+        { cat: "Despedidas", es: "Me tengo que ir ya.", ro: "Trebuie să plec deja." },
+        { cat: "Despedidas", es: "Mi mamá me está esperando.", ro: "Mama mă așteaptă." },
+        { cat: "Despedidas", es: "Nos vemos mañana en el cole.", ro: "Ne vedem mâine la școală." },
+        { cat: "Despedidas", es: "¡Pásatelo bien!", ro: "Distracție plăcută!" },
+        { cat: "Despedidas", es: "¡Buen viaje!", ro: "Călătorie plăcută!" },
+        { cat: "Despedidas", es: "¡Mucha suerte!", ro: "Mult noroc!" },
+        { cat: "Despedidas", es: "Que te mejores pronto.", ro: "Însănătoșire grabnică." },
+        { cat: "Despedidas", es: "Un beso muy fuerte.", ro: "Un pupic mare." },
+        { cat: "Despedidas", es: "Cuídate mucho.", ro: "Ai mare grijă de tine." },
+        { cat: "Despedidas", es: "Te echaré de menos.", ro: "Îmi va fi dor de tine." },
+        { cat: "Despedidas", es: "¡No te olvides de escribirme!", ro: "Nu uita să-mi scrii!" },
+        { cat: "Despedidas", es: "Llámame por teléfono.", ro: "Sună-mă la telefon." },
+        { cat: "Despedidas", es: "¡Ha sido un placer!", ro: "A fost o plăcere!" },
+        { cat: "Despedidas", es: "¡Adiós a todos!", ro: "La revedere tuturor!" },
+        { cat: "Despedidas", es: "¡Hasta la vista!", ro: "Pe curând!" },
+        { cat: "Despedidas", es: "Me gusta estar contigo.", ro: "Îmi place să fiu cu tine." },
+        { cat: "Despedidas", es: "Eres muy amable.", ro: "Ești foarte amabil." },
+        { cat: "Despedidas", es: "Gracias por todo.", ro: "Mulțumesc pentru tot." },
+        { cat: "Despedidas", es: "¡Qué bien lo hemos pasado!", ro: "Ce bine ne-am simțit!" },
+        { cat: "Despedidas", es: "¡Nos vemos pronto!", ro: "Ne vedem curând!" },
+
+        // 21. Repaso
+        { cat: "Final", es: "Yo quiero aprender español.", ro: "Eu vreau să învăț spaniola." },
+        { cat: "Final", es: "El español es divertido.", ro: "Spaniola este distractivă." },
+        { cat: "Final", es: "Hablo un poco de español.", ro: "Vorbesc puțină spaniolă." },
+        { cat: "Final", es: "¿Lo he dicho bien?", ro: "Am spus bine?" },
+        { cat: "Final", es: "¡Estoy aprendiendo mucho!", ro: "Învăț foarte mult!" },
+        { cat: "Final", es: "Mi profesor es muy simpático.", ro: "Profesorul meu e foarte simpatic." },
+        { cat: "Final", es: "Me gusta mi colegio.", ro: "Îmi place școala mea." },
+        { cat: "Final", es: "Tengo muchos amigos nuevos.", ro: "Am mulți prieteni noi." },
+        { cat: "Final", es: "Hoy ha sido un día genial.", ro: "Azi a fost o zi grozavă." },
+        { cat: "Final", es: "Me encanta vivir aquí.", ro: "Îmi place la nebunie să locuiesc aici." },
+        { cat: "Final", es: "¿Puedes repetirlo más lento?", ro: "Poți să repeți mai rar?" },
+        { cat: "Final", es: "Ahora entiendo todo.", ro: "Acum înțeleg tot." },
+        { cat: "Final", es: "¡Qué emoción!", ro: "Ce emoție!" },
+        { cat: "Final", es: "¡Lo estoy consiguiendo!", ro: "Reușesc!" },
+        { cat: "Final", es: "No es tan difícil.", ro: "Nu e așa greu." },
+        { cat: "Final", es: "¡Soy muy inteligente!", ro: "Sunt foarte inteligent!" },
+        { cat: "Final", es: "Me gusta hablar contigo.", ro: "Îmi place să vorbesc cu tine." },
+        { cat: "Final", es: "¡Sigamos jugando!", ro: "Hai să ne jucăm în continuare!" },
+        { cat: "Final", es: "¡Mañana más!", ro: "Mâine mai mult!" },
+        { cat: "Final", es: "¡Adiós y gracias!", ro: "La revedere și mulțumesc!" }
+    ];
+
+    let puntos = 0;
+    let fraseActual = null;
+    let modoJuego = ''; // 'order' o 'options'
+
+    // --- CONFIGURACIÓN DE VOZ ---
+    let googleVoice = null;
+    function loadVoices() {
+        let voices = speechSynthesis.getVoices();
+        // Buscar específicamente Google Español de España
+        googleVoice = voices.find(v => v.lang === 'es-ES' && v.name.includes('Google')) || 
+                      voices.find(v => v.lang === 'es-ES') || 
+                      voices.find(v => v.lang.startsWith('es'));
+    }
+    speechSynthesis.onvoiceschanged = loadVoices;
+    loadVoices();
+
+    function reproducirFrase() {
+        if (!fraseActual) return;
+        speechSynthesis.cancel(); // Detener cualquier audio previo
+        let utterance = new SpeechSynthesisUtterance(fraseActual.es);
+        utterance.voice = googleVoice;
+        utterance.lang = 'es-ES';
+        utterance.rate = 0.9; // Un poco más lento para niños
+        speechSynthesis.speak(utterance);
+    }
+
+    // --- LÓGICA DE NAVEGACIÓN ---
+    function irAlMenu() {
+        document.getElementById('screen-game').classList.remove('active');
+        document.getElementById('screen-menu').classList.add('active');
+        generarMenu();
+    }
+
+    function generarMenu() {
+        const container = document.getElementById('category-container');
+        container.innerHTML = '';
+        const categorias = [...new Set(data.map(d => d.cat))];
+        
+        categorias.forEach(cat => {
+            const b = document.createElement('button');
+            b.className = 'btn btn-menu';
+            b.innerText = cat;
+            b.onclick = () => empezarCategoria(cat);
+            container.appendChild(b);
+        });
+    }
+
+    function empezarCategoria(cat) {
+        document.getElementById('screen-menu').classList.remove('active');
+        document.getElementById('screen-game').classList.add('active');
+        nuevaPregunta(cat);
+    }
+
+    function nuevaPregunta(cat) {
+        const filtradas = data.filter(d => d.cat === cat);
+        fraseActual = filtradas[Math.floor(Math.random() * filtradas.length)];
+        modoJuego = Math.random() > 0.5 ? 'order' : 'options';
+        
+        document.getElementById('game-order').style.display = 'none';
+        document.getElementById('game-options').style.display = 'none';
+
+        if (modoJuego === 'order') {
+            prepararOrden();
+        } else {
+            prepararOpciones();
+        }
+        
+        // Auto-reproducir audio al cargar
+        setTimeout(reproducirFrase, 500);
+    }
+
+    // --- MODO ORDENAR ---
+    function prepararOrden() {
+        document.getElementById('instruction').innerText = "🧩 Ordena la frase:";
+        document.getElementById('prompt').innerText = fraseActual.ro;
+        document.getElementById('game-order').style.display = 'block';
+        
+        const pool = document.getElementById('word-pool');
+        const drop = document.getElementById('drop-zone');
+        pool.innerHTML = '';
+        drop.innerHTML = '';
+
+        const palabras = fraseActual.es.split(' ').sort(() => Math.random() - 0.5);
+        palabras.forEach(p => {
+            const div = document.createElement('div');
+            div.className = 'word-item';
+            div.innerText = p;
+            div.onclick = () => {
+                if (div.parentElement === pool) drop.appendChild(div);
+                else pool.appendChild(div);
+            };
+            pool.appendChild(div);
+        });
+    }
+
+    function verificarOrden() {
+        const respuesta = Array.from(document.getElementById('drop-zone').children)
+                               .map(d => d.innerText).join(' ');
+        darFeedback(respuesta === fraseActual.es);
+    }
+
+    // --- MODO OPCIONES ---
+    function prepararOpciones() {
+        document.getElementById('instruction').innerText = "🎯 ¿Cómo se dice en español?";
+        document.getElementById('prompt').innerText = fraseActual.ro;
+        const container = document.getElementById('game-options');
+        container.style.display = 'flex';
+        container.innerHTML = '';
+
+        let opciones = [fraseActual];
+        while (opciones.length < 3) {
+            let r = data[Math.floor(Math.random() * data.length)];
+            if (!opciones.includes(r)) opciones.push(r);
+        }
+        opciones.sort(() => Math.random() - 0.5);
+
+        opciones.forEach(o => {
+            const b = document.createElement('button');
+            b.className = 'btn';
+            b.style.background = 'white';
+            b.style.color = 'var(--secondary)';
+            b.style.boxShadow = '0 5px 0 #ddd';
+            b.innerText = o.es;
+            b.onclick = () => darFeedback(o === fraseActual);
+            container.appendChild(b);
+        });
+    }
+
+    // --- FEEDBACK ---
+    function darFeedback(esCorrecto) {
+        const overlay = document.getElementById('overlay');
+        const icon = document.getElementById('feedback-icon');
+        const text = document.getElementById('feedback-text');
+        const corr = document.getElementById('correction-text');
+        const next = document.getElementById('next-btn');
+
+        overlay.style.display = 'flex';
+        corr.innerHTML = `<strong>Español:</strong> ${fraseActual.es}<br><strong>Rumano:</strong> ${fraseActual.ro}`;
+
+        if (esCorrecto) {
+            puntos += 10;
+            icon.innerText = "🌟";
+            text.innerText = "¡MUY BIEN!";
+            text.style.color = "var(--success)";
+            next.innerText = "¡Siguiente!";
+        } else {
+            icon.innerText = "💡";
+            text.innerText = "¡CASI!";
+            text.style.color = "var(--accent)";
+            next.innerText = "Intentar de nuevo";
+        }
+
+        document.getElementById('stars').innerText = puntos;
+        
+        next.onclick = () => {
+            overlay.style.display = 'none';
+            nuevaPregunta(fraseActual.cat);
+        };
+
+        // Al dar feedback, también reproducimos el audio para reforzar
+        reproducirFrase();
+    }
+
+    generarMenu();
+</script>
+
+</body>
+</html>
